@@ -1,0 +1,1262 @@
+import React, {useEffect, useMemo, useState} from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {useStripe} from '@stripe/stripe-react-native';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bike,
+  CheckCircle2,
+  Clock,
+  Edit3,
+  Lock,
+  MapPin,
+  Plus,
+  ShoppingBag,
+  Tag,
+  User,
+} from 'lucide-react-native';
+import {useDispatch, useSelector} from 'react-redux';
+import GradientBox from '../../components/GradientBox';
+import AddressAutocompleteInput from '../../components/AddressAutocompleteInput';
+import LuxuryHeader from '../../components/LuxuryHeader';
+import {showToast} from '../../components/Toast';
+import {
+  getBranchById,
+  isPostcodeValidForBranch,
+} from '../../data/locations';
+import {
+  applyAdminLocationOverrides,
+  subscribeLiveLocations,
+} from '../../services/dietaryConfig';
+import {formatPence} from '../../data/menuData';
+import {
+  evaluatePromo,
+  evaluatePromoAsync,
+  sendOrderNotification,
+} from '../../services/api';
+import {
+  DEFAULT_APP_CONFIG,
+  subscribeAppConfig,
+} from '../../services/appConfigService';
+import {createStripePaymentIntent} from '../../services/stripeService';
+import {auth, firestore, isFirebaseConfigured} from '../../services/firebase';
+import {requestAuthScreen} from '../../store/authSlice';
+import {clearCart, setOrderType, setPromoCode} from '../../store/cartSlice';
+import {addOrder} from '../../store/ordersSlice';
+import {cardShadow, colors, creamTheme, fonts} from '../../theme/colors';
+
+function generateUpcomingSlots(count = 5) {
+  const slots = ['ASAP'];
+  const now = new Date();
+  const mins = now.getMinutes();
+  const nextQuarter = Math.ceil((mins + 20) / 15) * 15;
+  now.setMinutes(nextQuarter, 0, 0);
+  for (let i = 0; i < count; i += 1) {
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    slots.push(`${hh}:${mm}`);
+    now.setMinutes(now.getMinutes() + 15);
+  }
+  return slots;
+}
+
+export default function CheckoutScreen({navigation}) {
+  const dispatch = useDispatch();
+  const {initPaymentSheet, presentPaymentSheet} = useStripe();
+  const {items, selectedBranchId, orderType, promoCode} = useSelector(
+    state => state.cart,
+  );
+  const {user, isAuthenticated, savedAddresses} = useSelector(
+    state => state.auth,
+  );
+  const [locationOverrides, setLocationOverrides] = useState({});
+  const [appConfig, setAppConfig] = useState(DEFAULT_APP_CONFIG);
+  const branch = useMemo(
+    () =>
+      applyAdminLocationOverrides(
+        getBranchById(selectedBranchId),
+        locationOverrides,
+      ),
+    [selectedBranchId, locationOverrides],
+  );
+
+  useEffect(() => {
+    const unsubLocs = subscribeLiveLocations(setLocationOverrides);
+    const unsubApp = subscribeAppConfig(setAppConfig);
+    return () => {
+      unsubLocs();
+      unsubApp();
+    };
+  }, []);
+
+  const defaultAddr =
+    savedAddresses.find(a => a.isDefault) ||
+    savedAddresses[0] || {
+      id: 'default',
+      line1: '42 High Street, Southall',
+      postcode: branch.postcode,
+    };
+
+  const timeSlots = useMemo(() => generateUpcomingSlots(5), []);
+  const [selectedAddressId, setSelectedAddressId] = useState(defaultAddr.id);
+  const [addressLine, setAddressLine] = useState(defaultAddr.line1);
+  const [postcode, setPostcode] = useState(defaultAddr.postcode);
+
+  useEffect(() => {
+    const active =
+      savedAddresses.find(a => a.id === selectedAddressId) ||
+      savedAddresses.find(a => a.isDefault) ||
+      savedAddresses[0];
+    if (active) {
+      setSelectedAddressId(active.id);
+      const formattedLine = [active.line1, active.area, active.city]
+        .filter(Boolean)
+        .join(', ');
+      setAddressLine(formattedLine || active.line1 || '');
+      setPostcode(active.postcode || '');
+    }
+  }, [savedAddresses, selectedAddressId]);
+  const [timeSlot, setTimeSlot] = useState(timeSlots[0]);
+  const [fullName, setFullName] = useState(user?.fullName || '');
+  const [phone, setPhone] = useState(user?.phone || '+44 ');
+  const [email, setEmail] = useState(user?.email || '');
+  const [promoInput, setPromoInput] = useState(promoCode || '');
+  const [appliedPromo, setAppliedPromo] = useState(promoCode || '');
+  const [promoOverride, setPromoOverride] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  const subtotalPence = useMemo(
+    () => items.reduce((sum, i) => sum + i.unitPricePence * i.quantity, 0),
+    [items],
+  );
+
+  const postcodeValid = useMemo(
+    () => isPostcodeValidForBranch(postcode, branch),
+    [postcode, branch],
+  );
+
+  const meetsMinDelivery =
+    orderType !== 'delivery' || subtotalPence >= branch.minOrderPence;
+
+  const freeDeliveryUnlocked =
+    subtotalPence >= branch.freeDeliveryThresholdPence;
+
+  const deliveryFeePence =
+    orderType === 'delivery'
+      ? freeDeliveryUnlocked
+        ? 0
+        : branch.deliveryFeePence
+      : 0;
+
+  const promoResult = useMemo(
+    () => promoOverride || evaluatePromo(appliedPromo, subtotalPence),
+    [appliedPromo, promoOverride, subtotalPence],
+  );
+
+  const totalPence = Math.max(
+    0,
+    subtotalPence - promoResult.discountPence + deliveryFeePence,
+  );
+  const includedVatPence = Math.round(totalPence / 6);
+
+  async function handleApplyPromo() {
+    const res = await evaluatePromoAsync(promoInput, subtotalPence);
+    if (!res.valid) {
+      showToast('error', 'Promo Code', res.message);
+      return;
+    }
+    setAppliedPromo(res.code);
+    setPromoOverride(res);
+    dispatch(setPromoCode(res.code));
+    showToast('success', 'Promo Applied', res.message);
+  }
+
+  async function handlePay() {
+    if (!isAuthenticated) {
+      showToast(
+        'info',
+        'Account Required',
+        'Please create an account or sign in to complete checkout.',
+      );
+      dispatch(requestAuthScreen('Register'));
+      return;
+    }
+    if (items.length === 0) {
+      showToast('error', 'Empty Basket', 'Add items before checking out.');
+      return;
+    }
+    if (branch.isClosedOverride === true || branch.active === false) {
+      showToast(
+        'error',
+        'Restaurant Closed',
+        `${branch.name} is currently paused by the restaurant.`,
+      );
+      return;
+    }
+    if (orderType === 'collection' && branch.collectionEnabled === false) {
+      showToast(
+        'error',
+        'Collection Unavailable',
+        `Collection is currently paused at ${branch.name}.`,
+      );
+      return;
+    }
+    if (orderType === 'delivery' && branch.deliveryEnabled === false) {
+      showToast(
+        'error',
+        'Delivery Unavailable',
+        `Delivery is currently paused at ${branch.name}.`,
+      );
+      return;
+    }
+    if (orderType === 'delivery') {
+      if (!addressLine.trim()) {
+        showToast('error', 'Address Required', 'Enter your delivery address.');
+        return;
+      }
+      if (!postcodeValid) {
+        showToast(
+          'error',
+          'Delivery Unavailable',
+          `${branch.name} delivers to ${branch.deliveryPostcodePrefixes.join(', ')}.`,
+        );
+        return;
+      }
+      if (!meetsMinDelivery) {
+        showToast(
+          'error',
+          'Minimum Order £15.00',
+          `Add ${formatPence(
+            branch.minOrderPence - subtotalPence,
+          )} more for delivery.`,
+        );
+        return;
+      }
+    }
+    if (!fullName.trim() || !phone.trim()) {
+      showToast(
+        'error',
+        'Contact Details',
+        'Please enter your name and +44 mobile number.',
+      );
+      return;
+    }
+
+    setLoading(true);
+    if (isFirebaseConfigured()) {
+      try {
+        const slotSnap = await firestore()
+          .collection('orders')
+          .where('locationId', '==', branch.id)
+          .where('slot', '==', timeSlot)
+          .get();
+        const maxPerSlot = branch.maxOrdersPerSlot || 6;
+        if (slotSnap.size >= maxPerSlot) {
+          setLoading(false);
+          showToast(
+            'error',
+            'Time Slot Full',
+            `${timeSlot} has reached capacity (${maxPerSlot} orders). Please select another slot.`,
+          );
+          return;
+        }
+      } catch {
+        // Proceed if offline or rules restrict slot query
+      }
+    }
+
+    const now = new Date();
+    const dateStamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(
+      2,
+      '0',
+    )}${String(now.getDate()).padStart(2, '0')}`;
+    const orderId = `WT-${dateStamp}-${String(
+      Math.floor(10000 + Math.random() * 89999),
+    )}`;
+
+    const paymentLabel =
+      Platform.OS === 'ios' ? 'Apple Pay / Card' : 'Google Pay / Card';
+
+    try {
+      // 1. Create Stripe PaymentIntent
+      const {clientSecret, paymentIntentId} = await createStripePaymentIntent({
+        amountPence: totalPence,
+        currency: 'gbp',
+        orderId,
+        customer: {fullName, phone, email},
+        branchName: branch.name,
+        backendUrl: appConfig.stripeBackendUrl || '',
+      });
+
+      // 2. Initialise native Stripe PaymentSheet with Watan luxury styling
+      const {error: initError} = await initPaymentSheet({
+        merchantDisplayName: 'Watan Restaurant',
+        paymentIntentClientSecret: clientSecret,
+        returnURL: 'watanapp://stripe-redirect',
+        defaultBillingDetails: {
+          name: fullName.trim(),
+          email: email.trim() || undefined,
+          phone: phone.trim(),
+          address:
+            orderType === 'delivery'
+              ? {
+                  line1: addressLine,
+                  postalCode: postcode,
+                  country: 'GB',
+                }
+              : {country: 'GB'},
+        },
+        googlePay: {
+          merchantCountryCode: 'GB',
+          testEnv: true,
+          currencyCode: 'GBP',
+        },
+        applePay: {
+          merchantCountryCode: 'GB',
+        },
+        appearance: {
+          colors: {
+            primary: '#D4B275',
+            background: '#0E0D0B',
+            componentBackground: '#1A1814',
+            componentBorder: '#2E2A22',
+            componentDivider: '#2E2A22',
+            primaryText: '#F7F5F0',
+            secondaryText: '#C8C2B6',
+            componentText: '#F7F5F0',
+            placeholderText: '#8F897D',
+            icon: '#D4B275',
+          },
+          shapes: {
+            borderRadius: 12,
+          },
+        },
+      });
+
+      if (initError) {
+        setLoading(false);
+        showToast(
+          'error',
+          'Payment Setup Failed',
+          initError.message || 'Unable to open Stripe payment sheet.',
+        );
+        return;
+      }
+
+      // 3. Present native Stripe PaymentSheet to user
+      const {error: presentError} = await presentPaymentSheet();
+      if (presentError) {
+        setLoading(false);
+        if (presentError.code === 'Canceled') {
+          showToast(
+            'info',
+            'Payment Cancelled',
+            'Your basket is saved. Tap Pay when ready.',
+            {skipInbox: true},
+          );
+        } else {
+          showToast(
+            'error',
+            'Payment Failed',
+            presentError.message || 'Card was declined. Please try again.',
+          );
+        }
+        return;
+      }
+
+      // 4. Payment succeeded — persist paid order to Firestore & Redux
+      const orderRecord = {
+        id: orderId,
+        orderNumber: orderId,
+        userId: user?.uid || 'guest',
+        locationId: branch.id,
+        branchId: branch.id,
+        branchName: `${branch.name}${branch.subtitle ? ` (${branch.subtitle})` : ''}`,
+        type: orderType,
+        orderType,
+        source: 'mobile',
+        status: 'placed',
+        paymentStatus: 'paid',
+        paymentMethod: paymentLabel,
+        stripePaymentIntentId: paymentIntentId,
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+        estimatedTime:
+          timeSlot === 'ASAP'
+            ? orderType === 'delivery'
+              ? `~${branch.deliveryMins} mins`
+              : `~${branch.collectionMins} mins`
+            : timeSlot,
+        slot: timeSlot,
+        subtotalPence,
+        discountPence: promoResult.discountPence,
+        promoCode: promoResult.valid ? promoResult.code : '',
+        deliveryFeePence,
+        vatPence: Math.round(totalPence / 6),
+        totalPence,
+        refundedPence: 0,
+        customerName: fullName.trim(),
+        customerPhone: phone.trim(),
+        customerEmail: email.trim(),
+        customer: {
+          fullName: fullName.trim(),
+          phone: phone.trim(),
+          email: email.trim(),
+        },
+        address:
+          orderType === 'delivery' ? {line1: addressLine, postcode} : null,
+        items: items.map(i => ({...i})),
+      };
+
+      let syncedToFirestore = false;
+      const cleanBackend = String(appConfig.stripeBackendUrl || '')
+        .trim()
+        .replace(/\/+$/, '');
+
+      if (cleanBackend && !cleanBackend.includes('your-watan-url')) {
+        try {
+          const resp = await fetch(`${cleanBackend}/api/orders`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(orderRecord),
+          });
+          if (resp.ok) {
+            syncedToFirestore = true;
+          }
+        } catch {
+          // Fallback to direct Firestore write below
+        }
+      }
+
+      if (!syncedToFirestore && isFirebaseConfigured()) {
+        if (!auth().currentUser) {
+          await auth().signInAnonymously().catch(() => null);
+        }
+        const firestoreUid = auth().currentUser?.uid || user?.uid || 'guest';
+        const firestoreOrder = {
+          ...orderRecord,
+          userId: firestoreUid,
+          paymentStatus: 'pending',
+        };
+        try {
+          await firestore()
+            .collection('orders')
+            .doc(orderId)
+            .set(firestoreOrder, {merge: true});
+          syncedToFirestore = true;
+        } catch (fsErr) {
+          if (fsErr?.code !== 'firestore/permission-denied') {
+            throw fsErr;
+          }
+        }
+      }
+
+      sendOrderNotification({orderId, branchId: branch.id}).catch(() => {});
+
+      dispatch(addOrder(orderRecord));
+      dispatch(clearCart());
+      setLoading(false);
+      showToast(
+        syncedToFirestore ? 'success' : 'info',
+        syncedToFirestore ? 'Payment Successful' : 'Order Paid (Sync Pending)',
+        syncedToFirestore
+          ? `Order ${orderId} confirmed via Stripe!`
+          : `Order ${orderId} paid. Enable Anonymous Auth or public orders create in Firebase Rules to sync to Admin.`,
+      );
+      navigation.replace('OrderTracker', {orderId});
+    } catch (err) {
+      setLoading(false);
+      showToast(
+        'error',
+        'Payment Error',
+        err?.message || 'Unable to process payment. Please try again.',
+      );
+    }
+  }
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['bottom']}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          style={styles.creamBody}
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+          {/* Clean Obsidian Luxury Header — No Repeated Logo */}
+          <LuxuryHeader style={styles.darkHeader}>
+            <View style={styles.topRow}>
+              <TouchableOpacity
+                style={styles.backBtn}
+                onPress={() => navigation.goBack()}>
+                <ArrowLeft size={20} color={colors.gold} />
+              </TouchableOpacity>
+              <Text style={styles.pageTitle}>
+                {appConfig.pages?.checkout?.headerTitle || 'Review Order'}
+              </Text>
+              <View style={styles.topSpacer} />
+            </View>
+          </LuxuryHeader>
+
+          <View style={styles.contentPad}>
+            {/* Collection vs Delivery */}
+            <View style={styles.toggleWrap}>
+              <TouchableOpacity
+                style={[
+                  styles.toggleTab,
+                  orderType === 'collection' && styles.toggleTabActive,
+                ]}
+                onPress={() => dispatch(setOrderType('collection'))}>
+                <ShoppingBag
+                  size={13}
+                  color={
+                    orderType === 'collection'
+                      ? colors.background
+                      : creamTheme.textSecondary
+                  }
+                />
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={[
+                    styles.toggleText,
+                    orderType === 'collection' && styles.toggleTextActive,
+                  ]}>
+                  Collection (~{branch.collectionMins}m)
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.toggleTab,
+                  orderType === 'delivery' && styles.toggleTabActive,
+                ]}
+                onPress={() => dispatch(setOrderType('delivery'))}>
+                <Bike
+                  size={13}
+                  color={
+                    orderType === 'delivery'
+                      ? colors.background
+                      : creamTheme.textSecondary
+                  }
+                />
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={[
+                    styles.toggleText,
+                    orderType === 'delivery' && styles.toggleTextActive,
+                  ]}>
+                  Delivery (~{branch.deliveryMins}m · Free £40+)
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Professional Saved Delivery Address Selector (Deliveroo / Uber Eats style) */}
+            {orderType === 'delivery' ? (
+              <View style={[styles.card, cardShadow]}>
+                <View style={styles.addressHeaderRow}>
+                  <View style={styles.cardHeaderInline}>
+                    <MapPin size={17} color={creamTheme.gold} />
+                    <Text style={styles.cardTitle}>Delivery Address</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.addAddrPill}
+                    onPress={() =>
+                      navigation.navigate('SavedAddresses', {
+                        initialMode: 'form',
+                        returnOnSave: true,
+                      })
+                    }
+                    activeOpacity={0.85}>
+                    <Plus size={14} color={colors.background} />
+                    <Text style={styles.addAddrPillText}>Add New</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <AddressAutocompleteInput
+                  placeholder="Search delivery address or postcode (Google)..."
+                  onSelectAddress={details => {
+                    const nextLine = [
+                      details.line1,
+                      details.area,
+                      details.city,
+                    ]
+                      .filter(Boolean)
+                      .join(', ');
+                    if (nextLine) {
+                      setAddressLine(nextLine);
+                    }
+                    if (details.postcode) {
+                      setPostcode(details.postcode);
+                    }
+                    setSelectedAddressId('google-search');
+                    showToast(
+                      'success',
+                      'Location Selected',
+                      `${nextLine}${details.postcode ? ` · ${details.postcode}` : ''}`,
+                    );
+                  }}
+                />
+
+                {savedAddresses.map(addr => {
+                  const isSelected = addr.id === selectedAddressId;
+                  const fullLine = [addr.line1, addr.area, addr.city, addr.postcode]
+                    .filter(Boolean)
+                    .join(', ');
+                  return (
+                    <TouchableOpacity
+                      key={addr.id}
+                      style={[
+                        styles.savedAddrOption,
+                        isSelected && styles.savedAddrOptionActive,
+                      ]}
+                      onPress={() => {
+                        setSelectedAddressId(addr.id);
+                        setAddressLine(
+                          [addr.line1, addr.area, addr.city]
+                            .filter(Boolean)
+                            .join(', '),
+                        );
+                        setPostcode(addr.postcode || '');
+                      }}
+                      activeOpacity={0.85}>
+                      <View
+                        style={[
+                          styles.radioOuter,
+                          isSelected && styles.radioOuterActive,
+                        ]}>
+                        {isSelected ? <View style={styles.radioInner} /> : null}
+                      </View>
+                      <View style={styles.flex}>
+                        <View style={styles.addrLabelRow}>
+                          <Text style={styles.addrLabelTitle}>
+                            {addr.label || 'Saved'}
+                          </Text>
+                          {addr.isDefault ? (
+                            <View style={styles.defaultTag}>
+                              <Text style={styles.defaultTagText}>Default</Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        <Text style={styles.addrOptionText} numberOfLines={2}>
+                          {fullLine}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        style={styles.editAddrBtn}
+                        onPress={() =>
+                          navigation.navigate('SavedAddresses', {
+                            initialMode: 'form',
+                            editAddr: addr,
+                            returnOnSave: true,
+                          })
+                        }>
+                        <Edit3 size={15} color={creamTheme.goldDark} />
+                      </TouchableOpacity>
+                    </TouchableOpacity>
+                  );
+                })}
+
+                <View
+                  style={[
+                    styles.statusBanner,
+                    !postcodeValid && styles.statusBannerErr,
+                  ]}>
+                  <CheckCircle2
+                    size={15}
+                    color={
+                      postcodeValid ? creamTheme.greenText : creamTheme.redText
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.statusText,
+                      !postcodeValid && {color: creamTheme.redText},
+                    ]}>
+                    {postcodeValid
+                      ? `Delivery available from ${branch.name}`
+                      : `Outside ${branch.name} delivery area (${branch.deliveryPostcodePrefixes.join(
+                          ', ',
+                        )})`}
+                  </Text>
+                </View>
+
+                {!meetsMinDelivery ? (
+                  <Text style={styles.minOrderWarn}>
+                    Minimum delivery order is £15.00. Add{' '}
+                    {formatPence(branch.minOrderPence - subtotalPence)} more.
+                  </Text>
+                ) : null}
+              </View>
+            ) : (
+              <View style={[styles.card, cardShadow]}>
+                <View style={styles.cardHeader}>
+                  <MapPin size={17} color={creamTheme.gold} />
+                  <Text style={styles.cardTitle}>Collection Branch</Text>
+                </View>
+                <Text style={styles.branchText}>{branch.name}</Text>
+                <Text style={styles.branchSub}>{branch.address}</Text>
+              </View>
+            )}
+
+            {/* Time Slots */}
+            <View style={[styles.card, cardShadow]}>
+              <View style={styles.cardHeader}>
+                <Clock size={17} color={creamTheme.gold} />
+                <Text style={styles.cardTitle}>
+                  {orderType === 'delivery'
+                    ? 'Delivery Time'
+                    : 'Collection Time'}
+                </Text>
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.slotRow}>
+                {timeSlots.map(slot => {
+                  const active = timeSlot === slot;
+                  return (
+                    <TouchableOpacity
+                      key={slot}
+                      style={[styles.slotChip, active && styles.slotChipActive]}
+                      onPress={() => setTimeSlot(slot)}>
+                      <Text
+                        style={[
+                          styles.slotText,
+                          active && styles.slotTextActive,
+                        ]}>
+                        {slot}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+
+            {/* Contact Details */}
+            <View style={[styles.card, cardShadow]}>
+              <View style={styles.cardHeader}>
+                <User size={17} color={creamTheme.gold} />
+                <Text style={styles.cardTitle}>Contact Details</Text>
+              </View>
+              <TextInput
+                value={fullName}
+                onChangeText={setFullName}
+                placeholder="Full Name"
+                placeholderTextColor={creamTheme.textMuted}
+                style={styles.input}
+              />
+              <TextInput
+                value={phone}
+                onChangeText={setPhone}
+                placeholder="+44 7700 900123"
+                placeholderTextColor={creamTheme.textMuted}
+                keyboardType="phone-pad"
+                style={[styles.input, styles.inputGap]}
+              />
+              <TextInput
+                value={email}
+                onChangeText={setEmail}
+                placeholder="Email for receipt (optional)"
+                placeholderTextColor={creamTheme.textMuted}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                style={[styles.input, styles.inputGap]}
+              />
+            </View>
+
+            {/* Promo Code */}
+            <View style={[styles.card, cardShadow]}>
+              <View style={styles.cardHeader}>
+                <Tag size={17} color={creamTheme.gold} />
+                <Text style={styles.cardTitle}>Promo Code & Offers</Text>
+              </View>
+              <View style={styles.promoRow}>
+                <TextInput
+                  value={promoInput}
+                  onChangeText={setPromoInput}
+                  placeholder="WELCOME10 or WATAN5"
+                  placeholderTextColor={creamTheme.textMuted}
+                  autoCapitalize="characters"
+                  style={[styles.input, styles.flex]}
+                />
+                <TouchableOpacity
+                  style={styles.applyBtn}
+                  onPress={handleApplyPromo}>
+                  <Text style={styles.applyText}>Apply</Text>
+                </TouchableOpacity>
+              </View>
+              {promoResult.valid ? (
+                <Text style={styles.promoSuccess}>✓ {promoResult.message}</Text>
+              ) : null}
+            </View>
+
+            {/* Order Summary */}
+            <View style={[styles.card, cardShadow]}>
+              <Text style={styles.cardTitle}>Order Summary</Text>
+              <View style={styles.sumList}>
+                <View style={styles.sumRow}>
+                  <Text style={styles.sumLabel}>Subtotal</Text>
+                  <Text style={styles.sumVal}>
+                    {formatPence(subtotalPence)}
+                  </Text>
+                </View>
+                {promoResult.valid ? (
+                  <View style={styles.sumRow}>
+                    <Text style={styles.sumLabel}>
+                      Promo ({promoResult.code})
+                    </Text>
+                    <Text
+                      style={[styles.sumVal, {color: creamTheme.greenText}]}>
+                      -{formatPence(promoResult.discountPence)}
+                    </Text>
+                  </View>
+                ) : null}
+                {orderType === 'delivery' ? (
+                  <View style={styles.sumRow}>
+                    <Text style={styles.sumLabel}>Delivery Fee</Text>
+                    <Text style={styles.sumVal}>
+                      {deliveryFeePence === 0
+                        ? 'FREE'
+                        : formatPence(deliveryFeePence)}
+                    </Text>
+                  </View>
+                ) : null}
+                <View style={styles.sumRow}>
+                  <Text style={styles.sumLabel}>VAT (20% included)</Text>
+                  <Text style={styles.sumVal}>
+                    {formatPence(includedVatPence)}
+                  </Text>
+                </View>
+                <View style={[styles.sumRow, styles.totalRow]}>
+                  <View>
+                    <Text style={styles.totalLabel}>Total:</Text>
+                    <Text style={styles.pointsHint}>
+                      Earn {Math.floor(totalPence / 100)} Watan Club reward points
+                    </Text>
+                  </View>
+                  <Text style={styles.totalVal}>{formatPence(totalPence)}</Text>
+                </View>
+              </View>
+            </View>
+
+            <TouchableOpacity
+              onPress={handlePay}
+              disabled={loading}
+              activeOpacity={0.9}>
+              <GradientBox style={styles.payBtn}>
+                {loading ? (
+                  <ActivityIndicator color={colors.background} />
+                ) : (
+                  <View style={styles.payInner}>
+                    <Text style={styles.payText}>
+                      {Platform.OS === 'ios'
+                        ? 'Pay securely with Apple Pay / Card'
+                        : 'Pay securely with Google Pay / Card'}
+                    </Text>
+                    <ArrowRight size={17} color={colors.background} />
+                    <View style={styles.gpayBadge}>
+                      <Text style={styles.gpayText}>
+                        {Platform.OS === 'ios' ? 'Pay' : 'G Pay'}
+                      </Text>
+                    </View>
+                  </View>
+                )}
+              </GradientBox>
+            </TouchableOpacity>
+
+            <View style={styles.secureRow}>
+              <Lock size={13} color={creamTheme.textMuted} />
+              <Text style={styles.secureText}>
+                256-bit encrypted secure checkout · Instant confirmation
+              </Text>
+            </View>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: {flex: 1, backgroundColor: colors.background},
+  flex: {flex: 1},
+  creamBody: {
+    flex: 1,
+    backgroundColor: creamTheme.bg,
+  },
+  scroll: {
+    paddingBottom: 32,
+  },
+  darkHeader: {
+    backgroundColor: colors.background,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 20,
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  backBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topSpacer: {width: 44},
+  pageTitle: {
+    color: colors.cream,
+    fontSize: 24,
+    fontFamily: fonts.bold,
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  contentPad: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+  },
+  toggleWrap: {
+    flexDirection: 'row',
+    backgroundColor: creamTheme.cardAlt,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: creamTheme.border,
+    padding: 4,
+    gap: 4,
+    marginBottom: 14,
+  },
+  toggleTab: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 6,
+  },
+  toggleTabActive: {
+    backgroundColor: creamTheme.gold,
+  },
+  toggleText: {
+    color: creamTheme.textSecondary,
+    fontSize: 11.5,
+    fontFamily: fonts.semiBold,
+    textAlign: 'center',
+  },
+  toggleTextActive: {
+    color: colors.cream,
+    fontFamily: fonts.bold,
+  },
+  card: {
+    backgroundColor: creamTheme.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: creamTheme.border,
+    padding: 16,
+    marginBottom: 12,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  cardTitle: {
+    color: creamTheme.text,
+    fontSize: 15.5,
+    fontFamily: fonts.bold,
+  },
+  input: {
+    minHeight: 46,
+    backgroundColor: creamTheme.bg,
+    borderWidth: 1,
+    borderColor: creamTheme.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    color: creamTheme.text,
+    fontSize: 14,
+  },
+  inputGap: {
+    marginTop: 10,
+  },
+  statusBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 10,
+    backgroundColor: creamTheme.greenBg,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  statusBannerErr: {
+    backgroundColor: creamTheme.redBg,
+  },
+  statusText: {
+    flex: 1,
+    color: creamTheme.greenText,
+    fontSize: 12,
+    fontFamily: fonts.semiBold,
+  },
+  minOrderWarn: {
+    color: creamTheme.redText,
+    fontSize: 12.5,
+    fontFamily: fonts.semiBold,
+    marginTop: 8,
+  },
+  branchText: {
+    color: creamTheme.goldDark,
+    fontSize: 15,
+    fontFamily: fonts.bold,
+  },
+  branchSub: {
+    color: creamTheme.textSecondary,
+    fontSize: 13,
+    marginTop: 3,
+  },
+  slotRow: {
+    gap: 8,
+  },
+  slotChip: {
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: creamTheme.bg,
+    borderWidth: 1,
+    borderColor: creamTheme.border,
+    justifyContent: 'center',
+  },
+  slotChipActive: {
+    backgroundColor: creamTheme.gold,
+    borderColor: creamTheme.gold,
+  },
+  slotText: {
+    color: creamTheme.text,
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+  },
+  slotTextActive: {
+    color: colors.cream,
+    fontFamily: fonts.bold,
+  },
+  promoRow: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+  },
+  applyBtn: {
+    minHeight: 46,
+    paddingHorizontal: 18,
+    borderRadius: 10,
+    backgroundColor: creamTheme.goldPillBg,
+    borderWidth: 1,
+    borderColor: creamTheme.gold,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  applyText: {
+    color: creamTheme.goldDark,
+    fontFamily: fonts.bold,
+    fontSize: 14,
+  },
+  promoSuccess: {
+    color: creamTheme.greenText,
+    fontSize: 12.5,
+    fontFamily: fonts.semiBold,
+    marginTop: 8,
+  },
+  sumList: {
+    marginTop: 10,
+    gap: 8,
+  },
+  sumRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  sumLabel: {
+    color: creamTheme.textSecondary,
+    fontSize: 13.5,
+  },
+  sumVal: {
+    color: creamTheme.text,
+    fontFamily: fonts.medium,
+    fontSize: 14,
+  },
+  totalRow: {
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: creamTheme.border,
+  },
+  totalLabel: {
+    color: creamTheme.text,
+    fontSize: 17,
+    fontFamily: fonts.bold,
+  },
+  pointsHint: {
+    color: creamTheme.textMuted,
+    fontSize: 11.5,
+    marginTop: 2,
+  },
+  totalVal: {
+    color: creamTheme.text,
+    fontFamily: fonts.bold,
+    fontSize: 19,
+  },
+  payBtn: {
+    minHeight: 54,
+    borderRadius: 14,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    marginTop: 6,
+  },
+  payInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  payText: {
+    color: colors.background,
+    fontSize: 14.5,
+    fontFamily: fonts.bold,
+  },
+  gpayBadge: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  gpayText: {
+    color: '#1C1915',
+    fontSize: 12,
+    fontFamily: fonts.extraBold,
+  },
+  secureRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 12,
+  },
+  secureText: {
+    color: creamTheme.textMuted,
+    fontSize: 12,
+  },
+  addressHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  cardHeaderInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  addAddrPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.gold,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  addAddrPillText: {
+    color: colors.background,
+    fontSize: 12,
+    fontFamily: fonts.bold,
+  },
+  savedAddrOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    backgroundColor: creamTheme.bg,
+    borderWidth: 1,
+    borderColor: creamTheme.border,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 8,
+  },
+  savedAddrOptionActive: {
+    borderColor: creamTheme.gold,
+    borderWidth: 1.5,
+    backgroundColor: creamTheme.goldPillBg,
+  },
+  radioOuter: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 2,
+    borderColor: creamTheme.textMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioOuterActive: {
+    borderColor: creamTheme.goldDark,
+  },
+  radioInner: {
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+    backgroundColor: creamTheme.goldDark,
+  },
+  addrLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginBottom: 2,
+  },
+  addrLabelTitle: {
+    color: creamTheme.text,
+    fontSize: 13.5,
+    fontFamily: fonts.bold,
+  },
+  defaultTag: {
+    backgroundColor: creamTheme.greenBg,
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+  },
+  defaultTagText: {
+    color: creamTheme.greenText,
+    fontSize: 10,
+    fontFamily: fonts.bold,
+  },
+  addrOptionText: {
+    color: creamTheme.textSecondary,
+    fontSize: 12.5,
+    fontFamily: fonts.regular,
+    lineHeight: 18,
+  },
+  editAddrBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: creamTheme.card,
+    borderWidth: 1,
+    borderColor: creamTheme.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

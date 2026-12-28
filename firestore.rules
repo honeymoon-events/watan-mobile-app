@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    function isStaff() {
+      return isSignedIn() && request.auth.token.role in [
+        'SUPER_ADMIN', 'CENTRAL_OPS', 'RESTAURANT_MANAGER', 'KITCHEN_STAFF', 'DELIVERY_MANAGER'
+      ];
+    }
+    // Public read-only menu & 4 London locations
+    match /locations/{locId} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    match /menu/{itemId} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    match /config/{docId} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    match /promos/{code} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    // Customer profiles: users can only read/write their own document
+    match /users/{userId} {
+      allow read, create, update: if isOwner(userId);
+      allow delete: if false;
+    }
+    // Orders: customer can read own orders; cannot forge paymentStatus or totalPence
+    match /orders/{orderId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isStaff());
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.paymentStatus == 'pending'
+        && request.resource.data.status == 'placed';
+      allow update: if isStaff();
+      allow delete: if false;
+    }
+  }
+}

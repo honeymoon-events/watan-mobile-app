@@ -1,0 +1,14 @@
+# React Native 0.79 JNI & Merged SoMapping keep rules
+-keep class com.facebook.react.devsupport.** { *; }
+-keep class com.facebook.react.soloader.** { *; }
+-keep class com.facebook.react.bridge.** { *; }
+-keep class com.facebook.react.uimanager.** { *; }
+-keep class com.facebook.jni.** { *; }
+-keep class com.facebook.hermes.** { *; }
+-keep class com.swmansion.** { *; }
+-keep class io.invertase.firebase.** { *; }
+-keep class com.oblador.keychain.** { *; }
+-keep class com.proyecto26.inappbrowser.** { *; }
+-dontwarn com.facebook.react.**
+-dontwarn com.stripe.android.pushProvisioning.**
+-keep class com.reactnativestripesdk.** { *; }

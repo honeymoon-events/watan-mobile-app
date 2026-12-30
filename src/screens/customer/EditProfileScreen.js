@@ -381,7 +381,7 @@ export default function EditProfileScreen({navigation}) {
           </View>
 
           {/* Gender */}
-          <Text style={styles.label}>Gender</Text>
+          <Text style={styles.label}>Gender (Optional)</Text>
           <TouchableOpacity
             style={[styles.fieldCard, cardShadow]}
             onPress={() => setGenderDialog(true)}
@@ -393,7 +393,7 @@ export default function EditProfileScreen({navigation}) {
           </TouchableOpacity>
 
           {/* Date of Birth (Interactive Picker!) */}
-          <Text style={styles.label}>Date of Birth</Text>
+          <Text style={styles.label}>Date of Birth (Optional)</Text>
           <TouchableOpacity
             style={[styles.fieldCard, cardShadow]}
             onPress={openDobPicker}

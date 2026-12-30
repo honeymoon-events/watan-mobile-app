@@ -27,6 +27,7 @@ import {
   User,
 } from 'lucide-react-native';
 import {useDispatch, useSelector} from 'react-redux';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import GradientBox from '../../components/GradientBox';
 import LuxuryHeader from '../../components/LuxuryHeader';
 import {showToast} from '../../components/Toast';
@@ -50,7 +51,7 @@ import {
 } from '../../services/appConfigService';
 import {createStripePaymentIntent} from '../../services/stripeService';
 import {auth, firestore, isFirebaseConfigured} from '../../services/firebase';
-import {requestAuthScreen} from '../../store/authSlice';
+import {requestAuthScreen, updateProfileFields} from '../../store/authSlice';
 import {clearCart, setOrderType, setPromoCode} from '../../store/cartSlice';
 import {addOrder} from '../../store/ordersSlice';
 import {cardShadow, colors, creamTheme, fonts} from '../../theme/colors';
@@ -525,6 +526,36 @@ export default function CheckoutScreen({navigation}) {
       }
 
       sendOrderNotification({orderId, branchId: branch.id}).catch(() => {});
+
+      const profilePatch = {
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        fullName,
+        email: email.trim().toLowerCase(),
+        phone: phone.trim(),
+      };
+      dispatch(updateProfileFields(profilePatch));
+      const activePhone = (phone.trim() || user?.phone || '').replace(/\s+/g, '');
+      if (activePhone) {
+        AsyncStorage.getItem(`@watan_profile_${activePhone}`)
+          .then(raw => {
+            const prev = raw ? JSON.parse(raw) : {};
+            return AsyncStorage.setItem(
+              `@watan_profile_${activePhone}`,
+              JSON.stringify({...prev, ...(user || {}), ...profilePatch}),
+            );
+          })
+          .catch(() => {});
+      }
+      const profileUid =
+        user?.uid || (isFirebaseConfigured() ? auth().currentUser?.uid : null);
+      if (isFirebaseConfigured() && profileUid) {
+        firestore()
+          .collection('users')
+          .doc(profileUid)
+          .set(profilePatch, {merge: true})
+          .catch(() => {});
+      }
 
       dispatch(addOrder(orderRecord));
       dispatch(clearCart());

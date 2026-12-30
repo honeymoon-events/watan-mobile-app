@@ -10,7 +10,6 @@ import {
   View,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import LinearGradient from 'react-native-linear-gradient';
 import {
   Award,
   Bell,
@@ -171,8 +170,8 @@ export default function Profile({navigation}) {
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
         {/* Luxury Obsidian-Gold Gradient Profile Hero (matches reference layout) */}
-        <LinearGradient
-          colors={['#120F0A', '#2B2214', '#B8892B']}
+        <GradientBox
+          gradientColors={['#120F0A', '#2B2214', '#B8892B']}
           start={{x: 0, y: 0}}
           end={{x: 1, y: 1}}
           style={[styles.heroCard, {paddingTop: insets.top + 18}]}>
@@ -245,7 +244,7 @@ export default function Profile({navigation}) {
               <Text style={styles.statLabel}>ORDERS</Text>
             </TouchableOpacity>
           </View>
-        </LinearGradient>
+        </GradientBox>
 
         <View style={styles.contentPad}>
           {/* Refer a Friend Card */}

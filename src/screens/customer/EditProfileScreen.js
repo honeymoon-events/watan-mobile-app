@@ -12,7 +12,6 @@ import {
   View,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import LinearGradient from 'react-native-linear-gradient';
 import {launchImageLibrary} from 'react-native-image-picker';
 import {
   ArrowLeft,
@@ -285,8 +284,8 @@ export default function EditProfileScreen({navigation}) {
         showsVerticalScrollIndicator={false}>
         {/* Curved Gradient Header + Avatar scroll cleanly together (never clipped!) */}
         <View style={styles.headerContainer}>
-          <LinearGradient
-            colors={['#120F0A', '#2B2214', '#B8892B']}
+          <GradientBox
+            gradientColors={['#120F0A', '#2B2214', '#B8892B']}
             start={{x: 0, y: 0}}
             end={{x: 1, y: 1}}
             style={[styles.heroHeader, {paddingTop: insets.top + 8}]}>
@@ -299,7 +298,7 @@ export default function EditProfileScreen({navigation}) {
             <Text style={styles.heroTitle}>
               {appConfig.pages?.editProfile?.headerTitle || 'Edit Profile'}
             </Text>
-          </LinearGradient>
+          </GradientBox>
 
           <View style={styles.avatarSection}>
             <TouchableOpacity

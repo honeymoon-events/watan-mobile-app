@@ -1,4 +1,5 @@
 import React from 'react';
+import {StyleSheet, View} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import {colors} from '../theme/colors';
 
@@ -10,8 +11,20 @@ export default function GradientBox({
   end = {x: 1, y: 0},
 }) {
   return (
-    <LinearGradient colors={gradientColors} start={start} end={end} style={style}>
+    <View style={[style, styles.wrap]}>
+      <LinearGradient
+        colors={gradientColors}
+        start={start}
+        end={end}
+        style={StyleSheet.absoluteFill}
+      />
       {children}
-    </LinearGradient>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  wrap: {
+    overflow: 'hidden',
+  },
+});

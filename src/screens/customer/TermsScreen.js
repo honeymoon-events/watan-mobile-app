@@ -1,7 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import LinearGradient from 'react-native-linear-gradient';
+import GradientBox from '../../components/GradientBox';
 import {ArrowLeft, FileText} from 'lucide-react-native';
 import {
   DEFAULT_APP_CONFIG,
@@ -41,8 +41,8 @@ export default function TermsScreen({navigation}) {
         style={styles.body}
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
-        <LinearGradient
-          colors={['#120F0A', '#2B2214', '#B8892B']}
+        <GradientBox
+          gradientColors={['#120F0A', '#2B2214', '#B8892B']}
           start={{x: 0, y: 0}}
           end={{x: 1, y: 1}}
           style={styles.heroBanner}>
@@ -53,7 +53,7 @@ export default function TermsScreen({navigation}) {
           <Text style={styles.heroSub}>
             Last Updated: {config.termsUpdated || 'December 2026'}
           </Text>
-        </LinearGradient>
+        </GradientBox>
 
         {sections.map((section, idx) => (
           <View key={`term-${idx}`} style={[styles.card, cardShadow]}>

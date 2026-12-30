@@ -8,7 +8,6 @@ import {
   View,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import LinearGradient from 'react-native-linear-gradient';
 import {
   ArrowLeft,
   Check,
@@ -188,8 +187,8 @@ export default function SavedAddressesScreen({navigation, route}) {
 
   return (
     <View style={styles.safe}>
-      <LinearGradient
-        colors={['#120F0A', '#2B2214', '#B8892B']}
+      <GradientBox
+        gradientColors={['#120F0A', '#2B2214', '#B8892B']}
         start={{x: 0, y: 0}}
         end={{x: 1, y: 1}}
         style={[styles.header, {paddingTop: insets.top + 10}]}>
@@ -221,7 +220,7 @@ export default function SavedAddressesScreen({navigation, route}) {
               : 'Add a delivery address'
             : appConfig.pages?.addresses?.headerTitle || 'Saved Addresses'}
         </Text>
-      </LinearGradient>
+      </GradientBox>
 
       {mode === 'list' ? (
         <ScrollView

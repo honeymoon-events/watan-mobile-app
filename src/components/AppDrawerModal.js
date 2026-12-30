@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import LinearGradient from 'react-native-linear-gradient';
+import GradientBox from './GradientBox';
 import {
   Bell,
   ChevronRight,
@@ -172,8 +172,8 @@ export default function AppDrawerModal({visible, onClose, navigation}) {
         <Pressable style={styles.backdrop} onPress={onClose} />
         <View style={styles.drawer}>
           {/* Clean Obsidian-to-Gold Drawer Header */}
-          <LinearGradient
-            colors={['#120F0A', '#2B2214', '#B8892B']}
+          <GradientBox
+            gradientColors={['#120F0A', '#2B2214', '#B8892B']}
             start={{x: 0, y: 0}}
             end={{x: 1, y: 1}}
             style={[styles.hero, {paddingTop: insets.top + 16}]}>
@@ -209,7 +209,7 @@ export default function AppDrawerModal({visible, onClose, navigation}) {
             <Text style={styles.nameText} numberOfLines={2}>
               {displayName}
             </Text>
-          </LinearGradient>
+          </GradientBox>
 
           {/* Grouped Navigation Lists */}
           <ScrollView

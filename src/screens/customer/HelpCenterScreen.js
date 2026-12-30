@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import LinearGradient from 'react-native-linear-gradient';
+import GradientBox from '../../components/GradientBox';
 import {
   ArrowLeft,
   ArrowRight,
@@ -75,8 +75,8 @@ export default function HelpCenterScreen({navigation}) {
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
         {/* Hero Banner (matches reference Help Center) */}
-        <LinearGradient
-          colors={['#120F0A', '#2B2214', '#B8892B']}
+        <GradientBox
+          gradientColors={['#120F0A', '#2B2214', '#B8892B']}
           start={{x: 0, y: 0}}
           end={{x: 1, y: 1}}
           style={styles.heroBanner}>
@@ -86,7 +86,7 @@ export default function HelpCenterScreen({navigation}) {
             {config.pages?.helpCenter?.headerSubtitle ||
               'Get in touch with our Watan London support team'}
           </Text>
-        </LinearGradient>
+        </GradientBox>
 
         {/* Contact Us */}
         <Text style={styles.sectionTitle}>Contact Us</Text>

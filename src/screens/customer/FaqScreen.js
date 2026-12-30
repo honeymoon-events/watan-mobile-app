@@ -7,7 +7,7 @@ import {
   View,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import LinearGradient from 'react-native-linear-gradient';
+import GradientBox from '../../components/GradientBox';
 import {
   ArrowLeft,
   ChevronDown,
@@ -67,8 +67,8 @@ export default function FaqScreen({navigation, route}) {
         style={styles.body}
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
-        <LinearGradient
-          colors={['#120F0A', '#2B2214', '#B8892B']}
+        <GradientBox
+          gradientColors={['#120F0A', '#2B2214', '#B8892B']}
           start={{x: 0, y: 0}}
           end={{x: 1, y: 1}}
           style={styles.heroBanner}>
@@ -80,7 +80,7 @@ export default function FaqScreen({navigation, route}) {
             {config.pages?.faq?.headerSubtitle ||
               'Tap any question below to view the answer'}
           </Text>
-        </LinearGradient>
+        </GradientBox>
 
         {groups.map(group => (
           <View key={group.id} style={styles.groupBlock}>

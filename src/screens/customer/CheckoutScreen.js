@@ -1434,9 +1434,9 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
   },
   savedAddrOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 11,
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 10,
     backgroundColor: creamTheme.bg,
     borderWidth: 1,
     borderColor: creamTheme.border,

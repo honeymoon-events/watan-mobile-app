@@ -580,6 +580,7 @@ export default function CheckoutScreen({navigation}) {
             {/* Collection vs Delivery */}
             <View style={styles.toggleWrap}>
               <TouchableOpacity
+                activeOpacity={0.85}
                 style={[
                   styles.toggleTab,
                   orderType === 'collection' && styles.toggleTabActive,
@@ -604,6 +605,7 @@ export default function CheckoutScreen({navigation}) {
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
+                activeOpacity={0.85}
                 style={[
                   styles.toggleTab,
                   orderType === 'delivery' && styles.toggleTabActive,

@@ -102,9 +102,9 @@ export default function CheckoutScreen({navigation}) {
   const defaultAddr =
     savedAddresses.find(a => a.isDefault) ||
     savedAddresses[0] || {
-      id: 'default',
-      line1: '42 High Street, Southall',
-      postcode: branch.postcode,
+      id: '',
+      line1: '',
+      postcode: '',
     };
 
   const timeSlots = useMemo(() => generateUpcomingSlots(5), []);
@@ -585,7 +585,10 @@ export default function CheckoutScreen({navigation}) {
                   styles.toggleTab,
                   orderType === 'collection' && styles.toggleTabActive,
                 ]}
-                onPress={() => dispatch(setOrderType('collection'))}>
+                onPress={() => {
+                  setStep('payment');
+                  dispatch(setOrderType('collection'));
+                }}>
                 <ShoppingBag
                   size={13}
                   color={
@@ -610,7 +613,10 @@ export default function CheckoutScreen({navigation}) {
                   styles.toggleTab,
                   orderType === 'delivery' && styles.toggleTabActive,
                 ]}
-                onPress={() => dispatch(setOrderType('delivery'))}>
+                onPress={() => {
+                  setStep('address');
+                  dispatch(setOrderType('delivery'));
+                }}>
                 <Bike
                   size={13}
                   color={
@@ -1149,17 +1155,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingHorizontal: 6,
+    gap: 4,
+    paddingHorizontal: 8,
   },
   toggleTabActive: {
     backgroundColor: creamTheme.gold,
   },
   toggleText: {
     color: creamTheme.textSecondary,
-    fontSize: 11.5,
+    fontSize: 11,
     fontFamily: fonts.semiBold,
     textAlign: 'center',
+    flexShrink: 1,
   },
   toggleTextActive: {
     color: colors.cream,

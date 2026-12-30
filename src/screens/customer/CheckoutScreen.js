@@ -28,7 +28,6 @@ import {
 } from 'lucide-react-native';
 import {useDispatch, useSelector} from 'react-redux';
 import GradientBox from '../../components/GradientBox';
-import AddressAutocompleteInput from '../../components/AddressAutocompleteInput';
 import LuxuryHeader from '../../components/LuxuryHeader';
 import {showToast} from '../../components/Toast';
 import {
@@ -127,10 +126,51 @@ export default function CheckoutScreen({navigation}) {
       setPostcode(active.postcode || '');
     }
   }, [savedAddresses, selectedAddressId]);
+  const [step, setStep] = useState(
+    orderType === 'delivery' ? 'address' : 'payment',
+  );
   const [timeSlot, setTimeSlot] = useState(timeSlots[0]);
-  const [fullName, setFullName] = useState(user?.fullName || '');
+  const nameParts = String(user?.fullName || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const isDefaultGuest = user?.fullName === 'Watan Guest';
+  const [firstName, setFirstName] = useState(
+    user?.firstName || (!isDefaultGuest && nameParts[0]) || '',
+  );
+  const [lastName, setLastName] = useState(
+    user?.lastName ||
+      (!isDefaultGuest && nameParts.length > 1
+        ? nameParts.slice(1).join(' ')
+        : '') ||
+      '',
+  );
   const [phone, setPhone] = useState(user?.phone || '+44 ');
   const [email, setEmail] = useState(user?.email || '');
+
+  useEffect(() => {
+    if (user?.phone) {
+      setPhone(user.phone);
+    }
+    if (user?.email) {
+      setEmail(prev => prev || user.email);
+    }
+    if (user?.fullName && user.fullName !== 'Watan Guest') {
+      const parts = user.fullName.trim().split(/\s+/);
+      setFirstName(prev => prev || parts[0] || '');
+      setLastName(prev => prev || parts.slice(1).join(' ') || '');
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (orderType === 'collection') {
+      setStep('payment');
+    } else if (!savedAddresses.length) {
+      setStep('address');
+    }
+  }, [orderType, savedAddresses.length]);
+
+  const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
   const [promoInput, setPromoInput] = useState(promoCode || '');
   const [appliedPromo, setAppliedPromo] = useState(promoCode || '');
   const [promoOverride, setPromoOverride] = useState(null);
@@ -244,11 +284,27 @@ export default function CheckoutScreen({navigation}) {
         return;
       }
     }
-    if (!fullName.trim() || !phone.trim()) {
+    if (!firstName.trim() || !lastName.trim()) {
       showToast(
         'error',
-        'Contact Details',
-        'Please enter your name and +44 mobile number.',
+        'Name Required',
+        'Please enter both First Name and Last Name.',
+      );
+      return;
+    }
+    if (!phone.trim()) {
+      showToast(
+        'error',
+        'Mobile Required',
+        'Please enter your mobile number.',
+      );
+      return;
+    }
+    if (!email.trim() || !email.includes('@')) {
+      showToast(
+        'error',
+        'Email Required',
+        'Please enter a valid email address for your receipt.',
       );
       return;
     }
@@ -563,142 +619,242 @@ export default function CheckoutScreen({navigation}) {
               </TouchableOpacity>
             </View>
 
-            {/* Professional Saved Delivery Address Selector (Deliveroo / Uber Eats style) */}
+            {/* Clean Amazon-style Progress Stepper for Delivery */}
             {orderType === 'delivery' ? (
+              <View style={styles.stepperWrap}>
+                <TouchableOpacity
+                  style={styles.stepItem}
+                  onPress={() => setStep('address')}
+                  activeOpacity={0.8}>
+                  <View
+                    style={[
+                      styles.stepCircle,
+                      step === 'address' && styles.stepCircleActive,
+                      step === 'payment' && styles.stepCircleDone,
+                    ]}>
+                    <Text
+                      style={[
+                        styles.stepNum,
+                        (step === 'address' || step === 'payment') &&
+                          styles.stepNumActive,
+                      ]}>
+                      {step === 'payment' ? '✓' : '1'}
+                    </Text>
+                  </View>
+                  <Text
+                    style={[
+                      styles.stepLabel,
+                      step === 'address' && styles.stepLabelActive,
+                    ]}>
+                    Address
+                  </Text>
+                </TouchableOpacity>
+
+                <View
+                  style={[
+                    styles.stepLine,
+                    step === 'payment' && styles.stepLineActive,
+                  ]}
+                />
+
+                <TouchableOpacity
+                  style={styles.stepItem}
+                  onPress={() => {
+                    if (addressLine.trim() && postcodeValid) {
+                      setStep('payment');
+                    }
+                  }}
+                  activeOpacity={0.8}>
+                  <View
+                    style={[
+                      styles.stepCircle,
+                      step === 'payment' && styles.stepCircleActive,
+                    ]}>
+                    <Text
+                      style={[
+                        styles.stepNum,
+                        step === 'payment' && styles.stepNumActive,
+                      ]}>
+                      2
+                    </Text>
+                  </View>
+                  <Text
+                    style={[
+                      styles.stepLabel,
+                      step === 'payment' && styles.stepLabelActive,
+                    ]}>
+                    Payment & Confirm
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+
+            {/* Delivery Step 1: Clean, Confusion-Free Address Selector */}
+            {orderType === 'delivery' && step === 'address' ? (
               <View style={[styles.card, cardShadow]}>
                 <View style={styles.addressHeaderRow}>
                   <View style={styles.cardHeaderInline}>
                     <MapPin size={17} color={creamTheme.gold} />
-                    <Text style={styles.cardTitle}>Delivery Address</Text>
+                    <Text style={styles.cardTitle}>
+                      Select a delivery address ({savedAddresses.length})
+                    </Text>
                   </View>
-                  <TouchableOpacity
-                    style={styles.addAddrPill}
-                    onPress={() =>
-                      navigation.navigate('SavedAddresses', {
-                        initialMode: 'form',
-                        returnOnSave: true,
-                      })
-                    }
-                    activeOpacity={0.85}>
-                    <Plus size={14} color={colors.background} />
-                    <Text style={styles.addAddrPillText}>Add New</Text>
-                  </TouchableOpacity>
                 </View>
 
-                <AddressAutocompleteInput
-                  placeholder="Search delivery address or postcode (Google)..."
-                  onSelectAddress={details => {
-                    const nextLine = [
-                      details.line1,
-                      details.area,
-                      details.city,
+                {savedAddresses.length === 0 ? (
+                  <View style={styles.emptyAddrBox}>
+                    <Text style={styles.emptyAddrTitle}>
+                      No saved delivery addresses yet
+                    </Text>
+                    <Text style={styles.emptyAddrSub}>
+                      Search your UK address with Google or enter it once for fast checkout.
+                    </Text>
+                  </View>
+                ) : (
+                  savedAddresses.map(addr => {
+                    const isSelected = addr.id === selectedAddressId;
+                    const fullLine = [
+                      addr.line1,
+                      addr.area,
+                      addr.city,
+                      addr.postcode,
                     ]
                       .filter(Boolean)
                       .join(', ');
-                    if (nextLine) {
-                      setAddressLine(nextLine);
-                    }
-                    if (details.postcode) {
-                      setPostcode(details.postcode);
-                    }
-                    setSelectedAddressId('google-search');
-                    showToast(
-                      'success',
-                      'Location Selected',
-                      `${nextLine}${details.postcode ? ` · ${details.postcode}` : ''}`,
-                    );
-                  }}
-                />
-
-                {savedAddresses.map(addr => {
-                  const isSelected = addr.id === selectedAddressId;
-                  const fullLine = [addr.line1, addr.area, addr.city, addr.postcode]
-                    .filter(Boolean)
-                    .join(', ');
-                  return (
-                    <TouchableOpacity
-                      key={addr.id}
-                      style={[
-                        styles.savedAddrOption,
-                        isSelected && styles.savedAddrOptionActive,
-                      ]}
-                      onPress={() => {
-                        setSelectedAddressId(addr.id);
-                        setAddressLine(
-                          [addr.line1, addr.area, addr.city]
-                            .filter(Boolean)
-                            .join(', '),
-                        );
-                        setPostcode(addr.postcode || '');
-                      }}
-                      activeOpacity={0.85}>
-                      <View
-                        style={[
-                          styles.radioOuter,
-                          isSelected && styles.radioOuterActive,
-                        ]}>
-                        {isSelected ? <View style={styles.radioInner} /> : null}
-                      </View>
-                      <View style={styles.flex}>
-                        <View style={styles.addrLabelRow}>
-                          <Text style={styles.addrLabelTitle}>
-                            {addr.label || 'Saved'}
-                          </Text>
-                          {addr.isDefault ? (
-                            <View style={styles.defaultTag}>
-                              <Text style={styles.defaultTagText}>Default</Text>
-                            </View>
-                          ) : null}
-                        </View>
-                        <Text style={styles.addrOptionText} numberOfLines={2}>
-                          {fullLine}
-                        </Text>
-                      </View>
+                    return (
                       <TouchableOpacity
-                        style={styles.editAddrBtn}
-                        onPress={() =>
-                          navigation.navigate('SavedAddresses', {
-                            initialMode: 'form',
-                            editAddr: addr,
-                            returnOnSave: true,
-                          })
-                        }>
-                        <Edit3 size={15} color={creamTheme.goldDark} />
-                      </TouchableOpacity>
-                    </TouchableOpacity>
-                  );
-                })}
+                        key={addr.id}
+                        style={[
+                          styles.savedAddrOption,
+                          isSelected && styles.savedAddrOptionActive,
+                        ]}
+                        onPress={() => {
+                          setSelectedAddressId(addr.id);
+                          setAddressLine(
+                            [addr.line1, addr.area, addr.city]
+                              .filter(Boolean)
+                              .join(', '),
+                          );
+                          setPostcode(addr.postcode || '');
+                        }}
+                        activeOpacity={0.85}>
+                        <View style={styles.addrTopRow}>
+                          <View
+                            style={[
+                              styles.radioOuter,
+                              isSelected && styles.radioOuterActive,
+                            ]}>
+                            {isSelected ? (
+                              <View style={styles.radioInner} />
+                            ) : null}
+                          </View>
+                          <View style={styles.flex}>
+                            <View style={styles.addrLabelRow}>
+                              <Text style={styles.addrLabelTitle}>
+                                {addr.fullName || addr.label || 'Saved Address'}
+                              </Text>
+                              {addr.isDefault ? (
+                                <View style={styles.defaultTag}>
+                                  <Text style={styles.defaultTagText}>
+                                    Default
+                                  </Text>
+                                </View>
+                              ) : null}
+                            </View>
+                            <Text style={styles.addrOptionText}>
+                              {fullLine}
+                            </Text>
+                            {addr.phone ? (
+                              <Text style={styles.addrPhoneText}>
+                                Phone: {addr.phone}
+                              </Text>
+                            ) : null}
+                          </View>
+                        </View>
 
-                <View
-                  style={[
-                    styles.statusBanner,
-                    !postcodeValid && styles.statusBannerErr,
-                  ]}>
-                  <CheckCircle2
-                    size={15}
-                    color={
-                      postcodeValid ? creamTheme.greenText : creamTheme.redText
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.statusText,
-                      !postcodeValid && {color: creamTheme.redText},
-                    ]}>
-                    {postcodeValid
-                      ? `Delivery available from ${branch.name}`
-                      : `Outside ${branch.name} delivery area (${branch.deliveryPostcodePrefixes.join(
-                          ', ',
-                        )})`}
+                        {isSelected ? (
+                          <View style={styles.addrActionGroup}>
+                            <TouchableOpacity
+                              onPress={() => {
+                                if (!postcodeValid) {
+                                  showToast(
+                                    'error',
+                                    'Delivery Unavailable',
+                                    `${branch.name} delivers to ${branch.deliveryPostcodePrefixes.join(', ')}.`,
+                                  );
+                                  return;
+                                }
+                                setStep('payment');
+                              }}
+                              activeOpacity={0.9}>
+                              <GradientBox style={styles.deliverHereBtn}>
+                                <Text style={styles.deliverHereText}>
+                                  Deliver to this address
+                                </Text>
+                              </GradientBox>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                              style={styles.editAddressOutlineBtn}
+                              onPress={() =>
+                                navigation.navigate('SavedAddresses', {
+                                  initialMode: 'form',
+                                  editAddr: addr,
+                                  returnOnSave: true,
+                                })
+                              }
+                              activeOpacity={0.85}>
+                              <Edit3 size={14} color={creamTheme.text} />
+                              <Text style={styles.editAddressOutlineText}>
+                                Edit address
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        ) : null}
+                      </TouchableOpacity>
+                    );
+                  })
+                )}
+
+                {!postcodeValid && savedAddresses.length > 0 ? (
+                  <View style={[styles.statusBanner, styles.statusBannerErr]}>
+                    <CheckCircle2 size={15} color={creamTheme.redText} />
+                    <Text style={[styles.statusText, {color: creamTheme.redText}]}>
+                      Outside {branch.name} delivery area ({branch.deliveryPostcodePrefixes.join(', ')})
+                    </Text>
+                  </View>
+                ) : null}
+
+                <TouchableOpacity
+                  style={styles.addNewAddrBottomBtn}
+                  onPress={() =>
+                    navigation.navigate('SavedAddresses', {
+                      initialMode: 'form',
+                      returnOnSave: true,
+                    })
+                  }
+                  activeOpacity={0.85}>
+                  <Plus size={16} color={creamTheme.goldDark} />
+                  <Text style={styles.addNewAddrBottomText}>
+                    Add a new delivery address
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : orderType === 'delivery' ? (
+              <View style={[styles.deliveringBanner, cardShadow]}>
+                <MapPin size={18} color={creamTheme.goldDark} />
+                <View style={styles.flex}>
+                  <Text style={styles.deliveringTitle} numberOfLines={1}>
+                    Delivering to {fullName || 'Customer'}
+                  </Text>
+                  <Text style={styles.deliveringSub} numberOfLines={2}>
+                    {addressLine}
+                    {postcode ? `, ${postcode}` : ''}
                   </Text>
                 </View>
-
-                {!meetsMinDelivery ? (
-                  <Text style={styles.minOrderWarn}>
-                    Minimum delivery order is £15.00. Add{' '}
-                    {formatPence(branch.minOrderPence - subtotalPence)} more.
-                  </Text>
-                ) : null}
+                <TouchableOpacity onPress={() => setStep('address')}>
+                  <Text style={styles.changeAddrLink}>Change</Text>
+                </TouchableOpacity>
               </View>
             ) : (
               <View style={[styles.card, cardShadow]}>
@@ -745,37 +901,66 @@ export default function CheckoutScreen({navigation}) {
               </ScrollView>
             </View>
 
-            {/* Contact Details */}
-            <View style={[styles.card, cardShadow]}>
-              <View style={styles.cardHeader}>
-                <User size={17} color={creamTheme.gold} />
-                <Text style={styles.cardTitle}>Contact Details</Text>
-              </View>
-              <TextInput
-                value={fullName}
-                onChangeText={setFullName}
-                placeholder="Full Name"
-                placeholderTextColor={creamTheme.textMuted}
-                style={styles.input}
-              />
-              <TextInput
-                value={phone}
-                onChangeText={setPhone}
-                placeholder="+44 7700 900123"
-                placeholderTextColor={creamTheme.textMuted}
-                keyboardType="phone-pad"
-                style={[styles.input, styles.inputGap]}
-              />
-              <TextInput
-                value={email}
-                onChangeText={setEmail}
-                placeholder="Email for receipt (optional)"
-                placeholderTextColor={creamTheme.textMuted}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                style={[styles.input, styles.inputGap]}
-              />
-            </View>
+            {/* Contact Details (Mandatory First/Last Name, Email & Auto-filled Phone) */}
+            {orderType === 'collection' || step === 'payment' ? (
+              <>
+                <View style={[styles.card, cardShadow]}>
+                  <View style={styles.cardHeader}>
+                    <User size={17} color={creamTheme.gold} />
+                    <Text style={styles.cardTitle}>Contact Details</Text>
+                  </View>
+                  <View style={styles.nameRow}>
+                    <View style={styles.flex}>
+                      <Text style={styles.fieldLabel}>
+                        First Name <Text style={styles.reqStar}>*</Text>
+                      </Text>
+                      <TextInput
+                        value={firstName}
+                        onChangeText={setFirstName}
+                        placeholder="First Name"
+                        placeholderTextColor={creamTheme.textMuted}
+                        style={styles.input}
+                      />
+                    </View>
+                    <View style={styles.flex}>
+                      <Text style={styles.fieldLabel}>
+                        Last Name <Text style={styles.reqStar}>*</Text>
+                      </Text>
+                      <TextInput
+                        value={lastName}
+                        onChangeText={setLastName}
+                        placeholder="Last Name"
+                        placeholderTextColor={creamTheme.textMuted}
+                        style={styles.input}
+                      />
+                    </View>
+                  </View>
+
+                  <Text style={[styles.fieldLabel, styles.inputGap]}>
+                    Mobile Number <Text style={styles.reqStar}>*</Text>
+                  </Text>
+                  <TextInput
+                    value={phone}
+                    onChangeText={setPhone}
+                    placeholder="+44 7700 900123"
+                    placeholderTextColor={creamTheme.textMuted}
+                    keyboardType="phone-pad"
+                    style={styles.input}
+                  />
+
+                  <Text style={[styles.fieldLabel, styles.inputGap]}>
+                    Email Address <Text style={styles.reqStar}>*</Text>
+                  </Text>
+                  <TextInput
+                    value={email}
+                    onChangeText={setEmail}
+                    placeholder="you@example.com"
+                    placeholderTextColor={creamTheme.textMuted}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    style={styles.input}
+                  />
+                </View>
 
             {/* Promo Code */}
             <View style={[styles.card, cardShadow]}>
@@ -883,6 +1068,8 @@ export default function CheckoutScreen({navigation}) {
                 256-bit encrypted secure checkout · Instant confirmation
               </Text>
             </View>
+              </>
+            ) : null}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -1258,5 +1445,176 @@ const styles = StyleSheet.create({
     borderColor: creamTheme.border,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  stepperWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+    paddingHorizontal: 10,
+  },
+  stepItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  stepCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: creamTheme.border,
+    backgroundColor: creamTheme.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepCircleActive: {
+    borderColor: creamTheme.goldDark,
+    backgroundColor: creamTheme.gold,
+  },
+  stepCircleDone: {
+    borderColor: creamTheme.greenText,
+    backgroundColor: creamTheme.greenBg,
+  },
+  stepNum: {
+    fontSize: 11.5,
+    fontFamily: fonts.bold,
+    color: creamTheme.textMuted,
+  },
+  stepNumActive: {
+    color: colors.background,
+  },
+  stepLabel: {
+    fontSize: 12.5,
+    fontFamily: fonts.medium,
+    color: creamTheme.textMuted,
+  },
+  stepLabelActive: {
+    color: creamTheme.text,
+    fontFamily: fonts.bold,
+  },
+  stepLine: {
+    width: 36,
+    height: 2,
+    backgroundColor: creamTheme.border,
+    marginHorizontal: 10,
+  },
+  stepLineActive: {
+    backgroundColor: creamTheme.gold,
+  },
+  addrTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 11,
+  },
+  addrPhoneText: {
+    color: creamTheme.textMuted,
+    fontSize: 12,
+    fontFamily: fonts.regular,
+    marginTop: 3,
+  },
+  addrActionGroup: {
+    marginTop: 12,
+    gap: 8,
+  },
+  deliverHereBtn: {
+    minHeight: 44,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  deliverHereText: {
+    color: colors.background,
+    fontSize: 13.5,
+    fontFamily: fonts.bold,
+  },
+  editAddressOutlineBtn: {
+    minHeight: 40,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: creamTheme.border,
+    backgroundColor: creamTheme.card,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  editAddressOutlineText: {
+    color: creamTheme.text,
+    fontSize: 13,
+    fontFamily: fonts.semiBold,
+  },
+  addNewAddrBottomBtn: {
+    marginTop: 8,
+    minHeight: 46,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: creamTheme.gold,
+    backgroundColor: creamTheme.goldPillBg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  addNewAddrBottomText: {
+    color: creamTheme.goldDark,
+    fontSize: 13.5,
+    fontFamily: fonts.bold,
+  },
+  emptyAddrBox: {
+    paddingVertical: 16,
+    alignItems: 'center',
+  },
+  emptyAddrTitle: {
+    color: creamTheme.text,
+    fontSize: 14,
+    fontFamily: fonts.bold,
+  },
+  emptyAddrSub: {
+    color: creamTheme.textSecondary,
+    fontSize: 12.5,
+    textAlign: 'center',
+    marginTop: 4,
+  },
+  deliveringBanner: {
+    backgroundColor: creamTheme.card,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: creamTheme.gold,
+    padding: 14,
+    marginBottom: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  deliveringTitle: {
+    color: creamTheme.text,
+    fontSize: 13.5,
+    fontFamily: fonts.bold,
+  },
+  deliveringSub: {
+    color: creamTheme.textSecondary,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  changeAddrLink: {
+    color: creamTheme.goldDark,
+    fontSize: 13,
+    fontFamily: fonts.bold,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  fieldLabel: {
+    color: creamTheme.textSecondary,
+    fontSize: 12,
+    fontFamily: fonts.semiBold,
+    marginBottom: 5,
+  },
+  reqStar: {
+    color: creamTheme.redText,
   },
 });

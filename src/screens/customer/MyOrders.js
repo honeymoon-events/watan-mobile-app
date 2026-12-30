@@ -438,11 +438,11 @@ export default function MyOrders({navigation}) {
 
       <CustomDialog
         visible={authPromptVisible}
-        title="Create Account to Order"
-        message="Please create an account or sign in to reorder items and checkout."
+        title="Sign Up to Order"
+        message="Please sign up or sign in to reorder items and checkout."
         showCancel
         cancelLabel="Cancel"
-        confirmLabel="Create Account"
+        confirmLabel="Sign Up"
         onClose={() => setAuthPromptVisible(false)}
         onConfirm={() => {
           setAuthPromptVisible(false);

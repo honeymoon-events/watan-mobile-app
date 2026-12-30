@@ -749,11 +749,11 @@ export default function MenuScreen({navigation, route}) {
 
       <CustomDialog
         visible={authPromptVisible}
-        title="Create Account to Order"
-        message="You can browse the full menu as a guest. Please create an account or sign in to add items to your basket and checkout."
+        title="Sign Up to Order"
+        message="You can browse the full menu as a guest. Please sign up or sign in to add items to your basket and checkout."
         showCancel
         cancelLabel="Keep Browsing"
-        confirmLabel="Create Account"
+        confirmLabel="Sign Up"
         onClose={() => setAuthPromptVisible(false)}
         onConfirm={() => {
           setAuthPromptVisible(false);

@@ -269,7 +269,7 @@ export default function AppDrawerModal({visible, onClose, navigation}) {
               </View>
               <Text style={styles.signOutText}>
                 {isGuest
-                  ? 'Sign In / Create Account'
+                  ? 'Sign In / Sign Up'
                   : appConfig.pages?.drawer?.primaryCta || 'Sign Out'}
               </Text>
               <ChevronRight size={17} color={creamTheme.redText} />

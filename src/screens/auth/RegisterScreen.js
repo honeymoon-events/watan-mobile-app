@@ -283,7 +283,7 @@ export default function RegisterScreen({navigation}) {
                     <ActivityIndicator color={colors.background} />
                   ) : (
                     <>
-                      <Text style={styles.primaryBtnText}>Create Account</Text>
+                      <Text style={styles.primaryBtnText}>Sign Up</Text>
                       <ArrowRight size={18} color={colors.background} />
                     </>
                   )}

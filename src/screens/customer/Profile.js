@@ -449,7 +449,7 @@ export default function Profile({navigation}) {
             <LogOut size={17} color={creamTheme.redText} />
             <Text style={styles.signOutText}>
               {isGuest
-                ? 'Sign In / Create Account'
+                ? 'Sign In / Sign Up'
                 : appConfig.pages?.profile?.secondaryCta || 'Sign Out Account'}
             </Text>
           </TouchableOpacity>

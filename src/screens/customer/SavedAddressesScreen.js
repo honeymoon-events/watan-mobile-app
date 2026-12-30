@@ -22,6 +22,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import CustomDialog from '../../components/CustomDialog';
 import AddressAutocompleteInput from '../../components/AddressAutocompleteInput';
 import GradientBox from '../../components/GradientBox';
+import LuxuryHeader from '../../components/LuxuryHeader';
 import {showToast} from '../../components/Toast';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -187,40 +188,40 @@ export default function SavedAddressesScreen({navigation, route}) {
 
   return (
     <View style={styles.safe}>
-      <GradientBox
-        gradientColors={['#120F0A', '#2B2214', '#B8892B']}
-        start={{x: 0, y: 0}}
-        end={{x: 1, y: 1}}
-        style={[styles.header, {paddingTop: insets.top + 10}]}>
+      <LuxuryHeader style={[styles.header, {paddingTop: insets.top + 10}]}>
         <View style={styles.headerTopRow}>
           <TouchableOpacity
             style={styles.backBtn}
-            onPress={() => (mode === 'form' ? setMode('list') : navigation.goBack())}
+            onPress={() => {
+              if (mode === 'form' && route?.params?.initialMode !== 'form') {
+                setMode('list');
+              } else {
+                navigation.goBack();
+              }
+            }}
             activeOpacity={0.8}>
-            <ArrowLeft size={22} color={colors.cream} />
+            <ArrowLeft size={20} color={colors.gold} />
           </TouchableOpacity>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            {mode === 'form'
+              ? editingId
+                ? 'Edit Address'
+                : 'Add Delivery Address'
+              : appConfig.pages?.addresses?.headerTitle || 'Saved Addresses'}
+          </Text>
           {mode === 'list' ? (
             <TouchableOpacity
               style={styles.addHeaderBtn}
               onPress={openAddForm}
               activeOpacity={0.85}>
-              <Plus size={16} color={colors.background} />
-              <Text style={styles.addHeaderText}>Add New</Text>
+              <Plus size={15} color={colors.background} />
+              <Text style={styles.addHeaderText}>Add</Text>
             </TouchableOpacity>
           ) : (
-            <TouchableOpacity onPress={() => setMode('list')} activeOpacity={0.8}>
-              <Text style={styles.cancelLink}>CANCEL</Text>
-            </TouchableOpacity>
+            <View style={styles.headerSpacer} />
           )}
         </View>
-        <Text style={styles.headerTitle}>
-          {mode === 'form'
-            ? editingId
-              ? 'Edit your delivery address'
-              : 'Add a delivery address'
-            : appConfig.pages?.addresses?.headerTitle || 'Saved Addresses'}
-        </Text>
-      </GradientBox>
+      </LuxuryHeader>
 
       {mode === 'list' ? (
         <ScrollView
@@ -576,31 +577,36 @@ export default function SavedAddressesScreen({navigation, route}) {
 const styles = StyleSheet.create({
   safe: {flex: 1, backgroundColor: creamTheme.bg},
   header: {
+    backgroundColor: colors.background,
     paddingHorizontal: 18,
     paddingBottom: 18,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
   },
   headerTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    gap: 10,
   },
   backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  headerSpacer: {
+    width: 44,
   },
   addHeaderBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
     backgroundColor: colors.gold,
     paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingVertical: 8,
     borderRadius: 999,
   },
   addHeaderText: {
@@ -608,17 +614,12 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontFamily: fonts.bold,
   },
-  cancelLink: {
-    color: colors.cream,
-    fontSize: 13,
-    fontFamily: fonts.bold,
-    letterSpacing: 0.6,
-  },
   headerTitle: {
+    flex: 1,
     color: colors.cream,
-    fontSize: 22,
+    fontSize: 20,
     fontFamily: fonts.bold,
-    marginLeft: 4,
+    textAlign: 'center',
   },
   body: {flex: 1},
   scroll: {padding: 16, paddingBottom: 42},

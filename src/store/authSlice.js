@@ -53,7 +53,7 @@ const authSlice = createSlice({
     requestAuthScreen(state, action) {
       state.isGuest = false;
       state.isAuthenticated = false;
-      state.authRedirectRoute = action.payload || 'Register';
+      state.authRedirectRoute = action.payload || 'SignIn';
       state.authReturnToGuest = true;
     },
     setPreferredBranch(state, action) {

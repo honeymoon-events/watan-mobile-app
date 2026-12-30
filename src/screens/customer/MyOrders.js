@@ -446,7 +446,7 @@ export default function MyOrders({navigation}) {
         onClose={() => setAuthPromptVisible(false)}
         onConfirm={() => {
           setAuthPromptVisible(false);
-          dispatch(requestAuthScreen('Register'));
+          dispatch(requestAuthScreen('SignIn'));
         }}
       />
     </View>

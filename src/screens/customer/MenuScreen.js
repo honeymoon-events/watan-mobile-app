@@ -757,7 +757,7 @@ export default function MenuScreen({navigation, route}) {
         onClose={() => setAuthPromptVisible(false)}
         onConfirm={() => {
           setAuthPromptVisible(false);
-          dispatch(requestAuthScreen('Register'));
+          dispatch(requestAuthScreen('SignIn'));
         }}
       />
     </SafeAreaView>

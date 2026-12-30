@@ -24,7 +24,6 @@ import {
 import {creamTheme, fonts} from '../theme/colors';
 import WelcomeScreen from '../screens/auth/WelcomeScreen';
 import SignInScreen from '../screens/auth/SignInScreen';
-import RegisterScreen from '../screens/auth/RegisterScreen';
 import OtpScreen from '../screens/auth/OtpScreen';
 import LocationPicker from '../screens/customer/LocationPicker';
 import MenuScreen from '../screens/customer/MenuScreen';
@@ -69,7 +68,6 @@ function AuthStack() {
       screenOptions={smoothStackOptions}>
       <AuthStackNav.Screen name="Welcome" component={WelcomeScreen} />
       <AuthStackNav.Screen name="SignIn" component={SignInScreen} />
-      <AuthStackNav.Screen name="Register" component={RegisterScreen} />
       <AuthStackNav.Screen name="Otp" component={OtpScreen} />
       <AuthStackNav.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
       <AuthStackNav.Screen name="Terms" component={TermsScreen} />

@@ -169,20 +169,11 @@ export default function SignInScreen({navigation}) {
 
             <View style={styles.links}>
               <TouchableOpacity
-                style={styles.linkBtn}
-                onPress={() => navigation.navigate('Register')}>
-                <Text style={styles.linkMuted}>
-                  Don't have an account?{' '}
-                  <Text style={styles.linkGold}>
-                    {appConfig.pages?.signin?.secondaryCta || 'Register Now'}
-                  </Text>
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.linkBtn}
-                onPress={() => dispatch(enterGuestMode())}>
-                <Text style={styles.guestText}>Browse menu as guest →</Text>
+                style={styles.guestBtn}
+                onPress={() => dispatch(enterGuestMode())}
+                activeOpacity={0.85}>
+                <Text style={styles.guestText}>Continue as Guest</Text>
+                <ArrowRight size={16} color={colors.gold} />
               </TouchableOpacity>
             </View>
           </ScrollView>
@@ -340,6 +331,19 @@ const styles = StyleSheet.create({
     color: colors.gold,
     fontFamily: fonts.semiBold,
     textDecorationLine: 'underline',
+  },
+  guestBtn: {
+    minHeight: 44,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(212, 178, 117, 0.4)',
+    backgroundColor: 'rgba(212, 178, 117, 0.08)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
   guestText: {
     color: colors.gold,

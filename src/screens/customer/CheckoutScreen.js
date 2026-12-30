@@ -189,7 +189,7 @@ export default function CheckoutScreen({navigation}) {
         'Account Required',
         'Please create an account or sign in to complete checkout.',
       );
-      dispatch(requestAuthScreen('Register'));
+      dispatch(requestAuthScreen('SignIn'));
       return;
     }
     if (items.length === 0) {

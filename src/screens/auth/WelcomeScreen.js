@@ -204,7 +204,7 @@ export default function WelcomeScreen({navigation}) {
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.outlineBtn}
-                onPress={() => navigation.navigate('Register')}
+                onPress={() => navigation.navigate('SignIn')}
                 activeOpacity={0.85}>
                 <Text style={styles.outlineBtnText}>
                   {appConfig.welcomeCreateBtn}

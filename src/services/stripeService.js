@@ -21,10 +21,13 @@ export async function createStripePaymentIntent({
 }) {
   const cleanBackend = String(backendUrl || '').trim().replace(/\/+$/, '');
   if (cleanBackend && !cleanBackend.includes('your-watan-url')) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
     try {
       const resp = await fetch(`${cleanBackend}/api/payment-sheet`, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
+        signal: controller.signal,
         body: JSON.stringify({
           amountPence,
           currency,
@@ -44,6 +47,8 @@ export async function createStripePaymentIntent({
       if (!STRIPE_TEST_SECRET_KEY) {
         throw err;
       }
+    } finally {
+      clearTimeout(timer);
     }
   }
 

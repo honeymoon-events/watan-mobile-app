@@ -312,11 +312,16 @@ export default function CheckoutScreen({navigation}) {
     setLoading(true);
     if (isFirebaseConfigured()) {
       try {
-        const slotSnap = await firestore()
-          .collection('orders')
-          .where('locationId', '==', branch.id)
-          .where('slot', '==', timeSlot)
-          .get();
+        const slotSnap = await Promise.race([
+          firestore()
+            .collection('orders')
+            .where('locationId', '==', branch.id)
+            .where('slot', '==', timeSlot)
+            .get(),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('timeout')), 3000),
+          ),
+        ]);
         const maxPerSlot = branch.maxOrdersPerSlot || 6;
         if (slotSnap.size >= maxPerSlot) {
           setLoading(false);
@@ -328,7 +333,7 @@ export default function CheckoutScreen({navigation}) {
           return;
         }
       } catch {
-        // Proceed if offline or rules restrict slot query
+        // Proceed if offline, timeout, or rules restrict slot query
       }
     }
 
@@ -481,10 +486,13 @@ export default function CheckoutScreen({navigation}) {
         .replace(/\/+$/, '');
 
       if (cleanBackend && !cleanBackend.includes('your-watan-url')) {
+        const orderCtrl = new AbortController();
+        const orderTimer = setTimeout(() => orderCtrl.abort(), 5000);
         try {
           const resp = await fetch(`${cleanBackend}/api/orders`, {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
+            signal: orderCtrl.signal,
             body: JSON.stringify(orderRecord),
           });
           if (resp.ok) {
@@ -492,6 +500,8 @@ export default function CheckoutScreen({navigation}) {
           }
         } catch {
           // Fallback to direct Firestore write below
+        } finally {
+          clearTimeout(orderTimer);
         }
       }
 

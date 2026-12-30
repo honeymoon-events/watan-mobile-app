@@ -71,6 +71,8 @@ function AuthStack() {
       <AuthStackNav.Screen name="SignIn" component={SignInScreen} />
       <AuthStackNav.Screen name="Register" component={RegisterScreen} />
       <AuthStackNav.Screen name="Otp" component={OtpScreen} />
+      <AuthStackNav.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
+      <AuthStackNav.Screen name="Terms" component={TermsScreen} />
     </AuthStackNav.Navigator>
   );
 }

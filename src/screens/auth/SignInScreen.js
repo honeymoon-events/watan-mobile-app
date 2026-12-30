@@ -101,8 +101,16 @@ export default function SignInScreen({navigation}) {
                 {appConfig.pages?.signin?.headerTitle || appConfig.signInTitle}
               </Text>
               <Text style={styles.cardSub}>
-                {appConfig.pages?.signin?.headerSubtitle ||
-                  appConfig.signInSubtitle}
+                {(() => {
+                  const sub =
+                    appConfig.pages?.signin?.headerSubtitle ||
+                    appConfig.signInSubtitle ||
+                    '';
+                  if (!sub || /\bUK\b/i.test(sub)) {
+                    return 'Enter your mobile number to receive a secure SMS verification code.';
+                  }
+                  return sub;
+                })()}
               </Text>
 
               <Text style={styles.label}>Mobile Number</Text>
@@ -141,6 +149,22 @@ export default function SignInScreen({navigation}) {
                   )}
                 </GradientBox>
               </TouchableOpacity>
+
+              <Text style={styles.legalText}>
+                By continuing, you agree to Watan&apos;s{' '}
+                <Text
+                  style={styles.legalLink}
+                  onPress={() => navigation.navigate('Terms')}>
+                  Terms &amp; Conditions
+                </Text>{' '}
+                and{' '}
+                <Text
+                  style={styles.legalLink}
+                  onPress={() => navigation.navigate('PrivacyPolicy')}>
+                  Privacy Policy
+                </Text>
+                .
+              </Text>
             </View>
 
             <View style={styles.links}>
@@ -303,6 +327,19 @@ const styles = StyleSheet.create({
   linkGold: {
     color: colors.gold,
     fontFamily: fonts.bold,
+  },
+  legalText: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontFamily: fonts.regular,
+    textAlign: 'center',
+    lineHeight: 18,
+    marginTop: 14,
+  },
+  legalLink: {
+    color: colors.gold,
+    fontFamily: fonts.semiBold,
+    textDecorationLine: 'underline',
   },
   guestText: {
     color: colors.gold,

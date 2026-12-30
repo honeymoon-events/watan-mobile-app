@@ -13,8 +13,9 @@ export const DEFAULT_APP_CONFIG = {
   welcomeSignatureImage: '',
   welcomeSignatureName: '',
   welcomeSignatureSub: 'Lamb chops · Seekh kebabs · Chicken tikka · Naan',
-  signInTitle: 'Sign In',
-  signInSubtitle: 'We will send a 6-digit SMS OTP to your UK mobile number.',
+  signInTitle: 'Welcome back',
+  signInSubtitle:
+    'Enter your mobile number to receive a secure SMS verification code.',
   signInBtn: 'Continue',
   registerPromoPill: 'WELCOME10 · 10% OFF FIRST ORDER',
   registerTitle: 'Sign Up',

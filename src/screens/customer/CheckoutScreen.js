@@ -126,9 +126,7 @@ export default function CheckoutScreen({navigation}) {
       setPostcode(active.postcode || '');
     }
   }, [savedAddresses, selectedAddressId]);
-  const [step, setStep] = useState(
-    orderType === 'delivery' ? 'address' : 'payment',
-  );
+  const [step, setStep] = useState('payment');
   const [timeSlot, setTimeSlot] = useState(timeSlots[0]);
   const nameParts = String(user?.fullName || '')
     .trim()
@@ -165,10 +163,8 @@ export default function CheckoutScreen({navigation}) {
   useEffect(() => {
     if (orderType === 'collection') {
       setStep('payment');
-    } else if (!savedAddresses.length) {
-      setStep('address');
     }
-  }, [orderType, savedAddresses.length]);
+  }, [orderType]);
 
   const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
   const [promoInput, setPromoInput] = useState(promoCode || '');
@@ -614,7 +610,7 @@ export default function CheckoutScreen({navigation}) {
                   orderType === 'delivery' && styles.toggleTabActive,
                 ]}
                 onPress={() => {
-                  setStep('address');
+                  setStep('payment');
                   dispatch(setOrderType('delivery'));
                 }}>
                 <Bike
@@ -859,21 +855,34 @@ export default function CheckoutScreen({navigation}) {
                 </TouchableOpacity>
               </View>
             ) : orderType === 'delivery' ? (
-              <View style={[styles.deliveringBanner, cardShadow]}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => {
+                  if (savedAddresses.length > 0) {
+                    setStep('address');
+                  } else {
+                    navigation.navigate('SavedAddresses', {
+                      initialMode: 'form',
+                      returnOnSave: true,
+                    });
+                  }
+                }}
+                style={[styles.deliveringBanner, cardShadow]}>
                 <MapPin size={18} color={creamTheme.goldDark} />
                 <View style={styles.flex}>
                   <Text style={styles.deliveringTitle} numberOfLines={1}>
-                    Delivering to {fullName || 'Customer'}
+                    {addressLine.trim()
+                      ? `Delivering to ${fullName || 'Customer'}`
+                      : 'Delivery Address'}
                   </Text>
                   <Text style={styles.deliveringSub} numberOfLines={2}>
-                    {addressLine}
-                    {postcode ? `, ${postcode}` : ''}
+                    {addressLine.trim()
+                      ? `${addressLine}${postcode ? `, ${postcode}` : ''}`
+                      : 'Tap Change to add your delivery address'}
                   </Text>
                 </View>
-                <TouchableOpacity onPress={() => setStep('address')}>
-                  <Text style={styles.changeAddrLink}>Change</Text>
-                </TouchableOpacity>
-              </View>
+                <Text style={styles.changeAddrLink}>Change</Text>
+              </TouchableOpacity>
             ) : (
               <View style={[styles.card, cardShadow]}>
                 <View style={styles.cardHeader}>
